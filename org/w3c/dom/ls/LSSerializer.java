@@ -1,0 +1,33 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+
+package org.w3c.dom.ls;
+
+import org.w3c.dom.*;
+
+// Referenced classes of package org.w3c.dom.ls:
+//            LSException, LSSerializerFilter, LSOutput
+
+public interface LSSerializer
+{
+
+    public abstract DOMConfiguration getDomConfig();
+
+    public abstract String getNewLine();
+
+    public abstract void setNewLine(String s);
+
+    public abstract LSSerializerFilter getFilter();
+
+    public abstract void setFilter(LSSerializerFilter lsserializerfilter);
+
+    public abstract boolean write(Node node, LSOutput lsoutput)
+        throws LSException;
+
+    public abstract boolean writeToURI(Node node, String s)
+        throws LSException;
+
+    public abstract String writeToString(Node node)
+        throws DOMException, LSException;
+}

@@ -1,0 +1,1031 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   TObjectFloatHashMap.java
+
+package gnu.trove.map.hash;
+
+import gnu.trove.TFloatCollection;
+import gnu.trove.function.TFloatFunction;
+import gnu.trove.impl.Constants;
+import gnu.trove.impl.HashFunctions;
+import gnu.trove.impl.hash.THash;
+import gnu.trove.impl.hash.TObjectHash;
+import gnu.trove.iterator.TFloatIterator;
+import gnu.trove.iterator.TObjectFloatIterator;
+import gnu.trove.iterator.hash.TObjectHashIterator;
+import gnu.trove.map.TObjectFloatMap;
+import gnu.trove.procedure.*;
+import java.io.*;
+import java.lang.reflect.Array;
+import java.util.*;
+
+public class TObjectFloatHashMap extends TObjectHash
+    implements TObjectFloatMap, Externalizable
+{
+    class TObjectFloatHashIterator extends TObjectHashIterator
+        implements TObjectFloatIterator
+    {
+
+        public void advance()
+        {
+            moveToNextIndex();
+        }
+
+        public Object key()
+        {
+            return _map._set[_index];
+        }
+
+        public float value()
+        {
+            return _map._values[_index];
+        }
+
+        public float setValue(float val)
+        {
+            float old = value();
+            _map._values[_index] = val;
+            return old;
+        }
+
+        private final TObjectFloatHashMap _map;
+        final TObjectFloatHashMap this$0;
+
+        public TObjectFloatHashIterator(TObjectFloatHashMap map)
+        {
+            this$0 = TObjectFloatHashMap.this;
+            super(map);
+            _map = map;
+        }
+    }
+
+    class TFloatValueCollection
+        implements TFloatCollection
+    {
+        class TObjectFloatValueHashIterator
+            implements TFloatIterator
+        {
+
+            public boolean hasNext()
+            {
+                return nextIndex() >= 0;
+            }
+
+            public float next()
+            {
+                moveToNextIndex();
+                return _values[_index];
+            }
+
+            public void remove()
+            {
+                if(_expectedSize != _hash.size())
+                    throw new ConcurrentModificationException();
+                _hash.tempDisableAutoCompaction();
+                removeAt(_index);
+                _hash.reenableAutoCompaction(false);
+                break MISSING_BLOCK_LABEL_65;
+                Exception exception;
+                exception;
+                _hash.reenableAutoCompaction(false);
+                throw exception;
+                _expectedSize--;
+                return;
+            }
+
+            protected final void moveToNextIndex()
+            {
+                if((_index = nextIndex()) < 0)
+                    throw new NoSuchElementException();
+                else
+                    return;
+            }
+
+            protected final int nextIndex()
+            {
+                if(_expectedSize != _hash.size())
+                    throw new ConcurrentModificationException();
+                Object set[] = _set;
+                int i;
+                for(i = _index; i-- > 0 && (set[i] == TObjectHash.FREE || set[i] == TObjectHash.REMOVED););
+                return i;
+            }
+
+            protected THash _hash;
+            protected int _expectedSize;
+            protected int _index;
+            final TFloatValueCollection this$1;
+
+            TObjectFloatValueHashIterator()
+            {
+                this$1 = TFloatValueCollection.this;
+                super();
+                _hash = _fld0;
+                _expectedSize = _hash.size();
+                _index = _hash.capacity();
+            }
+        }
+
+
+        public TFloatIterator iterator()
+        {
+            return new TObjectFloatValueHashIterator();
+        }
+
+        public float getNoEntryValue()
+        {
+            return no_entry_value;
+        }
+
+        public int size()
+        {
+            return TObjectFloatHashMap.this.this$0;
+        }
+
+        public boolean isEmpty()
+        {
+            return 0 == TObjectFloatHashMap.this.this$0;
+        }
+
+        public boolean contains(float entry)
+        {
+            return containsValue(entry);
+        }
+
+        public float[] toArray()
+        {
+            return values();
+        }
+
+        public float[] toArray(float dest[])
+        {
+            return values(dest);
+        }
+
+        public boolean add(float entry)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        public boolean remove(float entry)
+        {
+            float values[] = _values;
+            Object set[] = _set;
+            for(int i = values.length; i-- > 0;)
+                if(set[i] != TObjectHash.FREE && set[i] != TObjectHash.REMOVED && entry == values[i])
+                {
+                    removeAt(i);
+                    return true;
+                }
+
+            return false;
+        }
+
+        public boolean containsAll(Collection collection)
+        {
+            for(Iterator i$ = collection.iterator(); i$.hasNext();)
+            {
+                Object element = i$.next();
+                if(element instanceof Float)
+                {
+                    float ele = ((Float)element).floatValue();
+                    if(!containsValue(ele))
+                        return false;
+                } else
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public boolean containsAll(TFloatCollection collection)
+        {
+            for(TFloatIterator iter = collection.iterator(); iter.hasNext();)
+                if(!containsValue(iter.next()))
+                    return false;
+
+            return true;
+        }
+
+        public boolean containsAll(float array[])
+        {
+            float arr$[] = array;
+            int len$ = arr$.length;
+            for(int i$ = 0; i$ < len$; i$++)
+            {
+                float element = arr$[i$];
+                if(!containsValue(element))
+                    return false;
+            }
+
+            return true;
+        }
+
+        public boolean addAll(Collection collection)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        public boolean addAll(TFloatCollection collection)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        public boolean addAll(float array[])
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        public boolean retainAll(Collection collection)
+        {
+            boolean modified = false;
+            TFloatIterator iter = iterator();
+            do
+            {
+                if(!iter.hasNext())
+                    break;
+                if(!collection.contains(Float.valueOf(iter.next())))
+                {
+                    iter.remove();
+                    modified = true;
+                }
+            } while(true);
+            return modified;
+        }
+
+        public boolean retainAll(TFloatCollection collection)
+        {
+            if(this == collection)
+                return false;
+            boolean modified = false;
+            TFloatIterator iter = iterator();
+            do
+            {
+                if(!iter.hasNext())
+                    break;
+                if(!collection.contains(iter.next()))
+                {
+                    iter.remove();
+                    modified = true;
+                }
+            } while(true);
+            return modified;
+        }
+
+        public boolean retainAll(float array[])
+        {
+            boolean changed = false;
+            Arrays.sort(array);
+            float values[] = _values;
+            Object set[] = _set;
+            int i = set.length;
+            do
+            {
+                if(i-- <= 0)
+                    break;
+                if(set[i] != TObjectHash.FREE && set[i] != TObjectHash.REMOVED && Arrays.binarySearch(array, values[i]) < 0)
+                {
+                    removeAt(i);
+                    changed = true;
+                }
+            } while(true);
+            return changed;
+        }
+
+        public boolean removeAll(Collection collection)
+        {
+            boolean changed = false;
+            Iterator i$ = collection.iterator();
+            do
+            {
+                if(!i$.hasNext())
+                    break;
+                Object element = i$.next();
+                if(element instanceof Float)
+                {
+                    float c = ((Float)element).floatValue();
+                    if(remove(c))
+                        changed = true;
+                }
+            } while(true);
+            return changed;
+        }
+
+        public boolean removeAll(TFloatCollection collection)
+        {
+            if(this == collection)
+            {
+                clear();
+                return true;
+            }
+            boolean changed = false;
+            TFloatIterator iter = collection.iterator();
+            do
+            {
+                if(!iter.hasNext())
+                    break;
+                float element = iter.next();
+                if(remove(element))
+                    changed = true;
+            } while(true);
+            return changed;
+        }
+
+        public boolean removeAll(float array[])
+        {
+            boolean changed = false;
+            int i = array.length;
+            do
+            {
+                if(i-- <= 0)
+                    break;
+                if(remove(array[i]))
+                    changed = true;
+            } while(true);
+            return changed;
+        }
+
+        public void clear()
+        {
+            TObjectFloatHashMap.this.clear();
+        }
+
+        public boolean forEach(TFloatProcedure procedure)
+        {
+            return forEachValue(procedure);
+        }
+
+        public String toString()
+        {
+            final StringBuilder buf = new StringBuilder("{");
+            forEachValue(new TFloatProcedure() {
+
+                public boolean execute(float value)
+                {
+                    if(first)
+                        first = false;
+                    else
+                        buf.append(", ");
+                    buf.append(value);
+                    return true;
+                }
+
+                private boolean first;
+                final StringBuilder val$buf;
+                final TFloatValueCollection this$1;
+
+                
+                {
+                    this$1 = TFloatValueCollection.this;
+                    buf = stringbuilder;
+                    super();
+                    first = true;
+                }
+            }
+);
+            buf.append("}");
+            return buf.toString();
+        }
+
+        final TObjectFloatHashMap this$0;
+
+        TFloatValueCollection()
+        {
+            this$0 = TObjectFloatHashMap.this;
+            super();
+        }
+    }
+
+    private abstract class MapBackedView extends AbstractSet
+        implements Set, Iterable
+    {
+
+        public abstract boolean removeElement(Object obj);
+
+        public abstract boolean containsElement(Object obj);
+
+        public boolean contains(Object key)
+        {
+            return containsElement(key);
+        }
+
+        public boolean remove(Object o)
+        {
+            return removeElement(o);
+        }
+
+        public void clear()
+        {
+            TObjectFloatHashMap.this.clear();
+        }
+
+        public boolean add(Object obj)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        public int size()
+        {
+            return TObjectFloatHashMap.this.size();
+        }
+
+        public Object[] toArray()
+        {
+            Object result[] = new Object[size()];
+            Iterator e = iterator();
+            for(int i = 0; e.hasNext(); i++)
+                result[i] = e.next();
+
+            return result;
+        }
+
+        public Object[] toArray(Object a[])
+        {
+            int size = size();
+            if(a.length < size)
+                a = (Object[])(Object[])Array.newInstance(((Object) (a)).getClass().getComponentType(), size);
+            Iterator it = iterator();
+            Object result[] = a;
+            for(int i = 0; i < size; i++)
+                result[i] = it.next();
+
+            if(a.length > size)
+                a[size] = null;
+            return a;
+        }
+
+        public boolean isEmpty()
+        {
+            return TObjectFloatHashMap.this.isEmpty();
+        }
+
+        public boolean addAll(Collection collection)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        public boolean retainAll(Collection collection)
+        {
+            boolean changed = false;
+            Iterator i = iterator();
+            do
+            {
+                if(!i.hasNext())
+                    break;
+                if(!collection.contains(i.next()))
+                {
+                    i.remove();
+                    changed = true;
+                }
+            } while(true);
+            return changed;
+        }
+
+        final TObjectFloatHashMap this$0;
+
+        private MapBackedView()
+        {
+            this$0 = TObjectFloatHashMap.this;
+            super();
+        }
+
+    }
+
+    protected class KeyView extends MapBackedView
+    {
+
+        public Iterator iterator()
+        {
+            return new TObjectHashIterator(TObjectFloatHashMap.this);
+        }
+
+        public boolean removeElement(Object key)
+        {
+            return no_entry_value != remove(key);
+        }
+
+        public boolean containsElement(Object key)
+        {
+            return contains(key);
+        }
+
+        final TObjectFloatHashMap this$0;
+
+        protected KeyView()
+        {
+            this$0 = TObjectFloatHashMap.this;
+            super();
+        }
+    }
+
+
+    public TObjectFloatHashMap()
+    {
+        PUT_ALL_PROC = new TObjectFloatProcedure() {
+
+            public boolean execute(Object key, float value)
+            {
+                put(key, value);
+                return true;
+            }
+
+            final TObjectFloatHashMap this$0;
+
+            
+            {
+                this$0 = TObjectFloatHashMap.this;
+                super();
+            }
+        }
+;
+        no_entry_value = Constants.DEFAULT_FLOAT_NO_ENTRY_VALUE;
+    }
+
+    public TObjectFloatHashMap(int initialCapacity)
+    {
+        super(initialCapacity);
+        PUT_ALL_PROC = new _cls1();
+        no_entry_value = Constants.DEFAULT_FLOAT_NO_ENTRY_VALUE;
+    }
+
+    public TObjectFloatHashMap(int initialCapacity, float loadFactor)
+    {
+        super(initialCapacity, loadFactor);
+        PUT_ALL_PROC = new _cls1();
+        no_entry_value = Constants.DEFAULT_FLOAT_NO_ENTRY_VALUE;
+    }
+
+    public TObjectFloatHashMap(int initialCapacity, float loadFactor, float noEntryValue)
+    {
+        super(initialCapacity, loadFactor);
+        PUT_ALL_PROC = new _cls1();
+        no_entry_value = noEntryValue;
+        if(no_entry_value != 0.0F)
+            Arrays.fill(_values, no_entry_value);
+    }
+
+    public TObjectFloatHashMap(TObjectFloatMap map)
+    {
+        this(map.size(), 0.5F, map.getNoEntryValue());
+        if(map instanceof TObjectFloatHashMap)
+        {
+            TObjectFloatHashMap hashmap = (TObjectFloatHashMap)map;
+            _loadFactor = hashmap._loadFactor;
+            no_entry_value = hashmap.no_entry_value;
+            if(no_entry_value != 0.0F)
+                Arrays.fill(_values, no_entry_value);
+            setUp((int)Math.ceil(10F / _loadFactor));
+        }
+        putAll(map);
+    }
+
+    public int setUp(int initialCapacity)
+    {
+        int capacity = super.setUp(initialCapacity);
+        _values = new float[capacity];
+        return capacity;
+    }
+
+    protected void rehash(int newCapacity)
+    {
+        int oldCapacity = _set.length;
+        Object oldKeys[] = (Object[])_set;
+        float oldVals[] = _values;
+        _set = new Object[newCapacity];
+        Arrays.fill(_set, FREE);
+        _values = new float[newCapacity];
+        Arrays.fill(_values, no_entry_value);
+        int i = oldCapacity;
+        do
+        {
+            if(i-- <= 0)
+                break;
+            if(oldKeys[i] != FREE && oldKeys[i] != REMOVED)
+            {
+                Object o = oldKeys[i];
+                int index = insertKey(o);
+                if(index < 0)
+                    throwObjectContractViolation(_set[-index - 1], o);
+                _set[index] = o;
+                _values[index] = oldVals[i];
+            }
+        } while(true);
+    }
+
+    public float getNoEntryValue()
+    {
+        return no_entry_value;
+    }
+
+    public boolean containsKey(Object key)
+    {
+        return contains(key);
+    }
+
+    public boolean containsValue(float val)
+    {
+        Object keys[] = _set;
+        float vals[] = _values;
+        for(int i = vals.length; i-- > 0;)
+            if(keys[i] != FREE && keys[i] != REMOVED && val == vals[i])
+                return true;
+
+        return false;
+    }
+
+    public float get(Object key)
+    {
+        int index = index(key);
+        return index >= 0 ? _values[index] : no_entry_value;
+    }
+
+    public float put(Object key, float value)
+    {
+        int index = insertKey(key);
+        return doPut(value, index);
+    }
+
+    public float putIfAbsent(Object key, float value)
+    {
+        int index = insertKey(key);
+        if(index < 0)
+            return _values[-index - 1];
+        else
+            return doPut(value, index);
+    }
+
+    private float doPut(float value, int index)
+    {
+        float previous = no_entry_value;
+        boolean isNewMapping = true;
+        if(index < 0)
+        {
+            index = -index - 1;
+            previous = _values[index];
+            isNewMapping = false;
+        }
+        _values[index] = value;
+        if(isNewMapping)
+            postInsertHook(consumeFreeSlot);
+        return previous;
+    }
+
+    public float remove(Object key)
+    {
+        float prev = no_entry_value;
+        int index = index(key);
+        if(index >= 0)
+        {
+            prev = _values[index];
+            removeAt(index);
+        }
+        return prev;
+    }
+
+    protected void removeAt(int index)
+    {
+        _values[index] = no_entry_value;
+        super.removeAt(index);
+    }
+
+    public void putAll(Map map)
+    {
+        Set set = map.entrySet();
+        java.util.Map.Entry entry;
+        for(Iterator i$ = set.iterator(); i$.hasNext(); put(entry.getKey(), ((Float)entry.getValue()).floatValue()))
+            entry = (java.util.Map.Entry)i$.next();
+
+    }
+
+    public void putAll(TObjectFloatMap map)
+    {
+        map.forEachEntry(PUT_ALL_PROC);
+    }
+
+    public void clear()
+    {
+        super.clear();
+        Arrays.fill(_set, 0, _set.length, FREE);
+        Arrays.fill(_values, 0, _values.length, no_entry_value);
+    }
+
+    public Set keySet()
+    {
+        return new KeyView();
+    }
+
+    public Object[] keys()
+    {
+        Object keys[] = (Object[])new Object[size()];
+        Object k[] = _set;
+        int i = k.length;
+        int j = 0;
+        do
+        {
+            if(i-- <= 0)
+                break;
+            if(k[i] != FREE && k[i] != REMOVED)
+                keys[j++] = k[i];
+        } while(true);
+        return keys;
+    }
+
+    public Object[] keys(Object a[])
+    {
+        int size = size();
+        if(a.length < size)
+            a = (Object[])(Object[])Array.newInstance(((Object) (a)).getClass().getComponentType(), size);
+        Object k[] = _set;
+        int i = k.length;
+        int j = 0;
+        do
+        {
+            if(i-- <= 0)
+                break;
+            if(k[i] != FREE && k[i] != REMOVED)
+                a[j++] = k[i];
+        } while(true);
+        return a;
+    }
+
+    public TFloatCollection valueCollection()
+    {
+        return new TFloatValueCollection();
+    }
+
+    public float[] values()
+    {
+        float vals[] = new float[size()];
+        float v[] = _values;
+        Object keys[] = _set;
+        int i = v.length;
+        int j = 0;
+        do
+        {
+            if(i-- <= 0)
+                break;
+            if(keys[i] != FREE && keys[i] != REMOVED)
+                vals[j++] = v[i];
+        } while(true);
+        return vals;
+    }
+
+    public float[] values(float array[])
+    {
+        int size = size();
+        if(array.length < size)
+            array = new float[size];
+        float v[] = _values;
+        Object keys[] = _set;
+        int i = v.length;
+        int j = 0;
+        do
+        {
+            if(i-- <= 0)
+                break;
+            if(keys[i] != FREE && keys[i] != REMOVED)
+                array[j++] = v[i];
+        } while(true);
+        if(array.length > size)
+            array[size] = no_entry_value;
+        return array;
+    }
+
+    public TObjectFloatIterator iterator()
+    {
+        return new TObjectFloatHashIterator(this);
+    }
+
+    public boolean increment(Object key)
+    {
+        return adjustValue(key, 1.0F);
+    }
+
+    public boolean adjustValue(Object key, float amount)
+    {
+        int index = index(key);
+        if(index < 0)
+        {
+            return false;
+        } else
+        {
+            _values[index] += amount;
+            return true;
+        }
+    }
+
+    public float adjustOrPutValue(Object key, float adjust_amount, float put_amount)
+    {
+        int index = insertKey(key);
+        boolean isNewMapping;
+        float newValue;
+        if(index < 0)
+        {
+            index = -index - 1;
+            newValue = _values[index] += adjust_amount;
+            isNewMapping = false;
+        } else
+        {
+            newValue = _values[index] = put_amount;
+            isNewMapping = true;
+        }
+        if(isNewMapping)
+            postInsertHook(consumeFreeSlot);
+        return newValue;
+    }
+
+    public boolean forEachKey(TObjectProcedure procedure)
+    {
+        return forEach(procedure);
+    }
+
+    public boolean forEachValue(TFloatProcedure procedure)
+    {
+        Object keys[] = _set;
+        float values[] = _values;
+        for(int i = values.length; i-- > 0;)
+            if(keys[i] != FREE && keys[i] != REMOVED && !procedure.execute(values[i]))
+                return false;
+
+        return true;
+    }
+
+    public boolean forEachEntry(TObjectFloatProcedure procedure)
+    {
+        Object keys[] = _set;
+        float values[] = _values;
+        for(int i = keys.length; i-- > 0;)
+            if(keys[i] != FREE && keys[i] != REMOVED && !procedure.execute(keys[i], values[i]))
+                return false;
+
+        return true;
+    }
+
+    public boolean retainEntries(TObjectFloatProcedure procedure)
+    {
+        boolean modified;
+        Object keys[];
+        float values[];
+        modified = false;
+        keys = (Object[])_set;
+        values = _values;
+        tempDisableAutoCompaction();
+        int i = keys.length;
+        do
+        {
+            if(i-- <= 0)
+                break;
+            if(keys[i] != FREE && keys[i] != REMOVED && !procedure.execute(keys[i], values[i]))
+            {
+                removeAt(i);
+                modified = true;
+            }
+        } while(true);
+        reenableAutoCompaction(true);
+        break MISSING_BLOCK_LABEL_99;
+        Exception exception;
+        exception;
+        reenableAutoCompaction(true);
+        throw exception;
+        return modified;
+    }
+
+    public void transformValues(TFloatFunction function)
+    {
+        Object keys[] = _set;
+        float values[] = _values;
+        int i = values.length;
+        do
+        {
+            if(i-- <= 0)
+                break;
+            if(keys[i] != null && keys[i] != REMOVED)
+                values[i] = function.execute(values[i]);
+        } while(true);
+    }
+
+    public boolean equals(Object other)
+    {
+        TObjectFloatMap that;
+        if(!(other instanceof TObjectFloatMap))
+            return false;
+        that = (TObjectFloatMap)other;
+        if(that.size() != size())
+            return false;
+        TObjectFloatIterator iter = iterator();
+_L2:
+        Object key;
+        float value;
+        do
+        {
+            if(!iter.hasNext())
+                break MISSING_BLOCK_LABEL_129;
+            iter.advance();
+            key = iter.key();
+            value = iter.value();
+            if(value != no_entry_value)
+                continue; /* Loop/switch isn't completed */
+        } while(that.get(key) == that.getNoEntryValue() && that.containsKey(key));
+        return false;
+        if(value == that.get(key)) goto _L2; else goto _L1
+_L1:
+        return false;
+        ClassCastException ex;
+        ex;
+        return true;
+    }
+
+    public int hashCode()
+    {
+        int hashcode = 0;
+        Object keys[] = _set;
+        float values[] = _values;
+        int i = values.length;
+        do
+        {
+            if(i-- <= 0)
+                break;
+            if(keys[i] != FREE && keys[i] != REMOVED)
+                hashcode += HashFunctions.hash(values[i]) ^ (keys[i] != null ? keys[i].hashCode() : 0);
+        } while(true);
+        return hashcode;
+    }
+
+    public void writeExternal(ObjectOutput out)
+        throws IOException
+    {
+        out.writeByte(0);
+        super.writeExternal(out);
+        out.writeFloat(no_entry_value);
+        out.writeInt(_size);
+        int i = _set.length;
+        do
+        {
+            if(i-- <= 0)
+                break;
+            if(_set[i] != REMOVED && _set[i] != FREE)
+            {
+                out.writeObject(_set[i]);
+                out.writeFloat(_values[i]);
+            }
+        } while(true);
+    }
+
+    public void readExternal(ObjectInput in)
+        throws IOException, ClassNotFoundException
+    {
+        in.readByte();
+        super.readExternal(in);
+        no_entry_value = in.readFloat();
+        int size = in.readInt();
+        setUp(size);
+        while(size-- > 0) 
+        {
+            Object key = in.readObject();
+            float val = in.readFloat();
+            put(key, val);
+        }
+    }
+
+    public String toString()
+    {
+        final StringBuilder buf = new StringBuilder("{");
+        forEachEntry(new TObjectFloatProcedure() {
+
+            public boolean execute(Object key, float value)
+            {
+                if(first)
+                    first = false;
+                else
+                    buf.append(",");
+                buf.append(key).append("=").append(value);
+                return true;
+            }
+
+            private boolean first;
+            final StringBuilder val$buf;
+            final TObjectFloatHashMap this$0;
+
+            
+            {
+                this$0 = TObjectFloatHashMap.this;
+                buf = stringbuilder;
+                super();
+                first = true;
+            }
+        }
+);
+        buf.append("}");
+        return buf.toString();
+    }
+
+    static final long serialVersionUID = 1L;
+    private final TObjectFloatProcedure PUT_ALL_PROC;
+    protected transient float _values[];
+    protected float no_entry_value;
+
+
+}

@@ -1,0 +1,89 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   StrokeList.java
+
+package org.jfree.util;
+
+import java.awt.Stroke;
+import java.io.*;
+import org.jfree.io.SerialUtilities;
+
+// Referenced classes of package org.jfree.util:
+//            AbstractObjectList
+
+public class StrokeList extends AbstractObjectList
+{
+
+    public StrokeList()
+    {
+    }
+
+    public Stroke getStroke(int index)
+    {
+        return (Stroke)get(index);
+    }
+
+    public void setStroke(int index, Stroke stroke)
+    {
+        set(index, stroke);
+    }
+
+    public Object clone()
+        throws CloneNotSupportedException
+    {
+        return super.clone();
+    }
+
+    public boolean equals(Object o)
+    {
+        if(o == null)
+            return false;
+        if(o == this)
+            return true;
+        if(o instanceof StrokeList)
+            return super.equals(o);
+        else
+            return false;
+    }
+
+    public int hashCode()
+    {
+        return super.hashCode();
+    }
+
+    private void writeObject(ObjectOutputStream stream)
+        throws IOException
+    {
+        stream.defaultWriteObject();
+        int count = size();
+        stream.writeInt(count);
+        for(int i = 0; i < count; i++)
+        {
+            Stroke stroke = getStroke(i);
+            if(stroke != null)
+            {
+                stream.writeInt(i);
+                SerialUtilities.writeStroke(stroke, stream);
+            } else
+            {
+                stream.writeInt(-1);
+            }
+        }
+
+    }
+
+    private void readObject(ObjectInputStream stream)
+        throws IOException, ClassNotFoundException
+    {
+        stream.defaultReadObject();
+        int count = stream.readInt();
+        for(int i = 0; i < count; i++)
+        {
+            int index = stream.readInt();
+            if(index != -1)
+                setStroke(index, SerialUtilities.readStroke(stream));
+        }
+
+    }
+}

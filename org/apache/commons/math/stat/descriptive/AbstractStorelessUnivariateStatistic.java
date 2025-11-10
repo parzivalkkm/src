@@ -1,0 +1,94 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   AbstractStorelessUnivariateStatistic.java
+
+package org.apache.commons.math.stat.descriptive;
+
+import org.apache.commons.math.MathRuntimeException;
+import org.apache.commons.math.util.MathUtils;
+
+// Referenced classes of package org.apache.commons.math.stat.descriptive:
+//            AbstractUnivariateStatistic, StorelessUnivariateStatistic, UnivariateStatistic
+
+public abstract class AbstractStorelessUnivariateStatistic extends AbstractUnivariateStatistic
+    implements StorelessUnivariateStatistic
+{
+
+    public AbstractStorelessUnivariateStatistic()
+    {
+    }
+
+    public double evaluate(double values[])
+    {
+        if(values == null)
+            throw MathRuntimeException.createIllegalArgumentException("input values array is null", new Object[0]);
+        else
+            return evaluate(values, 0, values.length);
+    }
+
+    public double evaluate(double values[], int begin, int length)
+    {
+        if(test(values, begin, length))
+        {
+            clear();
+            incrementAll(values, begin, length);
+        }
+        return getResult();
+    }
+
+    public abstract StorelessUnivariateStatistic copy();
+
+    public abstract void clear();
+
+    public abstract double getResult();
+
+    public abstract void increment(double d);
+
+    public void incrementAll(double values[])
+    {
+        if(values == null)
+        {
+            throw MathRuntimeException.createIllegalArgumentException("input values array is null", new Object[0]);
+        } else
+        {
+            incrementAll(values, 0, values.length);
+            return;
+        }
+    }
+
+    public void incrementAll(double values[], int begin, int length)
+    {
+        if(test(values, begin, length))
+        {
+            int k = begin + length;
+            for(int i = begin; i < k; i++)
+                increment(values[i]);
+
+        }
+    }
+
+    public boolean equals(Object object)
+    {
+        if(object == this)
+            return true;
+        if(!(object instanceof AbstractStorelessUnivariateStatistic))
+        {
+            return false;
+        } else
+        {
+            AbstractStorelessUnivariateStatistic stat = (AbstractStorelessUnivariateStatistic)object;
+            return MathUtils.equals(stat.getResult(), getResult()) && MathUtils.equals(stat.getN(), getN());
+        }
+    }
+
+    public int hashCode()
+    {
+        return 31 * (31 + MathUtils.hash(getResult())) + MathUtils.hash(getN());
+    }
+
+    public volatile UnivariateStatistic copy()
+    {
+        return copy();
+    }
+}

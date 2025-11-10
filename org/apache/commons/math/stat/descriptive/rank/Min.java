@@ -1,0 +1,89 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   Min.java
+
+package org.apache.commons.math.stat.descriptive.rank;
+
+import java.io.Serializable;
+import org.apache.commons.math.stat.descriptive.*;
+
+public class Min extends AbstractStorelessUnivariateStatistic
+    implements Serializable
+{
+
+    public Min()
+    {
+        n = 0L;
+        value = (0.0D / 0.0D);
+    }
+
+    public Min(Min original)
+    {
+        copy(original, this);
+    }
+
+    public void increment(double d)
+    {
+        if(d < value || Double.isNaN(value))
+            value = d;
+        n++;
+    }
+
+    public void clear()
+    {
+        value = (0.0D / 0.0D);
+        n = 0L;
+    }
+
+    public double getResult()
+    {
+        return value;
+    }
+
+    public long getN()
+    {
+        return n;
+    }
+
+    public double evaluate(double values[], int begin, int length)
+    {
+        double min = (0.0D / 0.0D);
+        if(test(values, begin, length))
+        {
+            min = values[begin];
+            for(int i = begin; i < begin + length; i++)
+                if(!Double.isNaN(values[i]))
+                    min = min >= values[i] ? values[i] : min;
+
+        }
+        return min;
+    }
+
+    public Min copy()
+    {
+        Min result = new Min();
+        copy(this, result);
+        return result;
+    }
+
+    public static void copy(Min source, Min dest)
+    {
+        dest.n = source.n;
+        dest.value = source.value;
+    }
+
+    public volatile StorelessUnivariateStatistic copy()
+    {
+        return copy();
+    }
+
+    public volatile UnivariateStatistic copy()
+    {
+        return copy();
+    }
+
+    private static final long serialVersionUID = 0xd72bee6bc5cd6685L;
+    private long n;
+    private double value;
+}

@@ -1,0 +1,23 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   IdentityCompositeConverter.java
+
+package ch.qos.logback.core.pattern;
+
+
+// Referenced classes of package ch.qos.logback.core.pattern:
+//            CompositeConverter
+
+public class IdentityCompositeConverter extends CompositeConverter
+{
+
+    public IdentityCompositeConverter()
+    {
+    }
+
+    protected String transform(Object event, String in)
+    {
+        return in;
+    }
+}

@@ -1,0 +1,35 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+
+package org.bouncycastle.asn1;
+
+import java.io.IOException;
+import java.io.OutputStream;
+
+// Referenced classes of package org.bouncycastle.asn1:
+//            DEROutputStream, DERObject, DEREncodable
+
+public class ASN1OutputStream extends DEROutputStream
+{
+
+    public ASN1OutputStream(OutputStream outputstream)
+    {
+        super(outputstream);
+    }
+
+    public void writeObject(Object obj)
+        throws IOException
+    {
+        if(obj == null)
+            writeNull();
+        else
+        if(obj instanceof DERObject)
+            ((DERObject)obj).encode(this);
+        else
+        if(obj instanceof DEREncodable)
+            ((DEREncodable)obj).getDERObject().encode(this);
+        else
+            throw new IOException("object not ASN1Encodable");
+    }
+}

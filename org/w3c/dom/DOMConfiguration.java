@@ -1,0 +1,23 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+
+package org.w3c.dom;
+
+
+// Referenced classes of package org.w3c.dom:
+//            DOMException, DOMStringList
+
+public interface DOMConfiguration
+{
+
+    public abstract void setParameter(String s, Object obj)
+        throws DOMException;
+
+    public abstract Object getParameter(String s)
+        throws DOMException;
+
+    public abstract boolean canSetParameter(String s, Object obj);
+
+    public abstract DOMStringList getParameterNames();
+}

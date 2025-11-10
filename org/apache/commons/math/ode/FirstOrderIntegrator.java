@@ -1,0 +1,18 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   FirstOrderIntegrator.java
+
+package org.apache.commons.math.ode;
+
+
+// Referenced classes of package org.apache.commons.math.ode:
+//            ODEIntegrator, DerivativeException, IntegratorException, FirstOrderDifferentialEquations
+
+public interface FirstOrderIntegrator
+    extends ODEIntegrator
+{
+
+    public abstract double integrate(FirstOrderDifferentialEquations firstorderdifferentialequations, double d, double ad[], double d1, double ad1[])
+        throws DerivativeException, IntegratorException;
+}

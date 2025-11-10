@@ -1,0 +1,614 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   LevenbergMarquardtOptimizer.java
+
+package org.apache.commons.math3.optimization.general;
+
+import java.util.Arrays;
+import org.apache.commons.math3.exception.ConvergenceException;
+import org.apache.commons.math3.exception.util.LocalizedFormats;
+import org.apache.commons.math3.linear.RealMatrix;
+import org.apache.commons.math3.optimization.ConvergenceChecker;
+import org.apache.commons.math3.optimization.PointVectorValuePair;
+import org.apache.commons.math3.util.FastMath;
+import org.apache.commons.math3.util.Precision;
+
+// Referenced classes of package org.apache.commons.math3.optimization.general:
+//            AbstractLeastSquaresOptimizer
+
+/**
+ * @deprecated Class LevenbergMarquardtOptimizer is deprecated
+ */
+
+public class LevenbergMarquardtOptimizer extends AbstractLeastSquaresOptimizer
+{
+
+    public LevenbergMarquardtOptimizer()
+    {
+        this(100D, 1E-010D, 1E-010D, 1E-010D, Precision.SAFE_MIN);
+    }
+
+    public LevenbergMarquardtOptimizer(ConvergenceChecker checker)
+    {
+        this(100D, checker, 1E-010D, 1E-010D, 1E-010D, Precision.SAFE_MIN);
+    }
+
+    public LevenbergMarquardtOptimizer(double initialStepBoundFactor, ConvergenceChecker checker, double costRelativeTolerance, double parRelativeTolerance, 
+            double orthoTolerance, double threshold)
+    {
+        super(checker);
+        this.initialStepBoundFactor = initialStepBoundFactor;
+        this.costRelativeTolerance = costRelativeTolerance;
+        this.parRelativeTolerance = parRelativeTolerance;
+        this.orthoTolerance = orthoTolerance;
+        qrRankingThreshold = threshold;
+    }
+
+    public LevenbergMarquardtOptimizer(double costRelativeTolerance, double parRelativeTolerance, double orthoTolerance)
+    {
+        this(100D, costRelativeTolerance, parRelativeTolerance, orthoTolerance, Precision.SAFE_MIN);
+    }
+
+    public LevenbergMarquardtOptimizer(double initialStepBoundFactor, double costRelativeTolerance, double parRelativeTolerance, double orthoTolerance, double threshold)
+    {
+        super(null);
+        this.initialStepBoundFactor = initialStepBoundFactor;
+        this.costRelativeTolerance = costRelativeTolerance;
+        this.parRelativeTolerance = parRelativeTolerance;
+        this.orthoTolerance = orthoTolerance;
+        qrRankingThreshold = threshold;
+    }
+
+    protected PointVectorValuePair doOptimize()
+    {
+        int nR = getTarget().length;
+        double currentPoint[] = getStartPoint();
+        int nC = currentPoint.length;
+        solvedCols = FastMath.min(nR, nC);
+        diagR = new double[nC];
+        jacNorm = new double[nC];
+        beta = new double[nC];
+        permutation = new int[nC];
+        lmDir = new double[nC];
+        double delta = 0.0D;
+        double xNorm = 0.0D;
+        double diag[] = new double[nC];
+        double oldX[] = new double[nC];
+        double oldRes[] = new double[nR];
+        double oldObj[] = new double[nR];
+        double qtf[] = new double[nR];
+        double work1[] = new double[nC];
+        double work2[] = new double[nC];
+        double work3[] = new double[nC];
+        RealMatrix weightMatrixSqrt = getWeightSquareRoot();
+        double currentObjective[] = computeObjectiveValue(currentPoint);
+        double currentResiduals[] = computeResiduals(currentObjective);
+        PointVectorValuePair current = new PointVectorValuePair(currentPoint, currentObjective);
+        double currentCost = computeCost(currentResiduals);
+        lmPar = 0.0D;
+        boolean firstIteration = true;
+        int iter = 0;
+        ConvergenceChecker checker = getConvergenceChecker();
+label0:
+        do
+        {
+            iter++;
+            PointVectorValuePair previous = current;
+            qrDecomposition(computeWeightedJacobian(currentPoint));
+            weightedResidual = weightMatrixSqrt.operate(currentResiduals);
+            for(int i = 0; i < nR; i++)
+                qtf[i] = weightedResidual[i];
+
+            qTy(qtf);
+            for(int k = 0; k < solvedCols; k++)
+            {
+                int pk = permutation[k];
+                weightedJacobian[k][pk] = diagR[pk];
+            }
+
+            if(firstIteration)
+            {
+                xNorm = 0.0D;
+                for(int k = 0; k < nC; k++)
+                {
+                    double dk = jacNorm[k];
+                    if(dk == 0.0D)
+                        dk = 1.0D;
+                    double xk = dk * currentPoint[k];
+                    xNorm += xk * xk;
+                    diag[k] = dk;
+                }
+
+                xNorm = FastMath.sqrt(xNorm);
+                delta = xNorm != 0.0D ? initialStepBoundFactor * xNorm : initialStepBoundFactor;
+            }
+            double maxCosine = 0.0D;
+            if(currentCost != 0.0D)
+            {
+                for(int j = 0; j < solvedCols; j++)
+                {
+                    int pj = permutation[j];
+                    double s = jacNorm[pj];
+                    if(s == 0.0D)
+                        continue;
+                    double sum = 0.0D;
+                    for(int i = 0; i <= j; i++)
+                        sum += weightedJacobian[i][pj] * qtf[i];
+
+                    maxCosine = FastMath.max(maxCosine, FastMath.abs(sum) / (s * currentCost));
+                }
+
+            }
+            if(maxCosine <= orthoTolerance)
+            {
+                setCost(currentCost);
+                point = current.getPoint();
+                return current;
+            }
+            for(int j = 0; j < nC; j++)
+                diag[j] = FastMath.max(diag[j], jacNorm[j]);
+
+            double ratio = 0.0D;
+            do
+            {
+                if(ratio >= 0.0001D)
+                    continue label0;
+                for(int j = 0; j < solvedCols; j++)
+                {
+                    int pj = permutation[j];
+                    oldX[pj] = currentPoint[pj];
+                }
+
+                double previousCost = currentCost;
+                double tmpVec[] = weightedResidual;
+                weightedResidual = oldRes;
+                oldRes = tmpVec;
+                tmpVec = currentObjective;
+                currentObjective = oldObj;
+                oldObj = tmpVec;
+                determineLMParameter(qtf, delta, diag, work1, work2, work3);
+                double lmNorm = 0.0D;
+                for(int j = 0; j < solvedCols; j++)
+                {
+                    int pj = permutation[j];
+                    lmDir[pj] = -lmDir[pj];
+                    currentPoint[pj] = oldX[pj] + lmDir[pj];
+                    double s = diag[pj] * lmDir[pj];
+                    lmNorm += s * s;
+                }
+
+                lmNorm = FastMath.sqrt(lmNorm);
+                if(firstIteration)
+                    delta = FastMath.min(delta, lmNorm);
+                currentObjective = computeObjectiveValue(currentPoint);
+                currentResiduals = computeResiduals(currentObjective);
+                current = new PointVectorValuePair(currentPoint, currentObjective);
+                currentCost = computeCost(currentResiduals);
+                double actRed = -1D;
+                if(0.10000000000000001D * currentCost < previousCost)
+                {
+                    double r = currentCost / previousCost;
+                    actRed = 1.0D - r * r;
+                }
+                for(int j = 0; j < solvedCols; j++)
+                {
+                    int pj = permutation[j];
+                    double dirJ = lmDir[pj];
+                    work1[j] = 0.0D;
+                    for(int i = 0; i <= j; i++)
+                        work1[i] += weightedJacobian[i][pj] * dirJ;
+
+                }
+
+                double coeff1 = 0.0D;
+                for(int j = 0; j < solvedCols; j++)
+                    coeff1 += work1[j] * work1[j];
+
+                double pc2 = previousCost * previousCost;
+                coeff1 /= pc2;
+                double coeff2 = (lmPar * lmNorm * lmNorm) / pc2;
+                double preRed = coeff1 + 2D * coeff2;
+                double dirDer = -(coeff1 + coeff2);
+                ratio = preRed != 0.0D ? actRed / preRed : 0.0D;
+                if(ratio <= 0.25D)
+                {
+                    double tmp = actRed >= 0.0D ? 0.5D : (0.5D * dirDer) / (dirDer + 0.5D * actRed);
+                    if(0.10000000000000001D * currentCost >= previousCost || tmp < 0.10000000000000001D)
+                        tmp = 0.10000000000000001D;
+                    delta = tmp * FastMath.min(delta, 10D * lmNorm);
+                    lmPar /= tmp;
+                } else
+                if(lmPar == 0.0D || ratio >= 0.75D)
+                {
+                    delta = 2D * lmNorm;
+                    lmPar *= 0.5D;
+                }
+                if(ratio >= 0.0001D)
+                {
+                    firstIteration = false;
+                    xNorm = 0.0D;
+                    for(int k = 0; k < nC; k++)
+                    {
+                        double xK = diag[k] * currentPoint[k];
+                        xNorm += xK * xK;
+                    }
+
+                    xNorm = FastMath.sqrt(xNorm);
+                    if(checker != null && checker.converged(iter, previous, current))
+                    {
+                        setCost(currentCost);
+                        point = current.getPoint();
+                        return current;
+                    }
+                } else
+                {
+                    currentCost = previousCost;
+                    for(int j = 0; j < solvedCols; j++)
+                    {
+                        int pj = permutation[j];
+                        currentPoint[pj] = oldX[pj];
+                    }
+
+                    tmpVec = weightedResidual;
+                    weightedResidual = oldRes;
+                    oldRes = tmpVec;
+                    tmpVec = currentObjective;
+                    currentObjective = oldObj;
+                    oldObj = tmpVec;
+                    current = new PointVectorValuePair(currentPoint, currentObjective);
+                }
+                if(FastMath.abs(actRed) <= costRelativeTolerance && preRed <= costRelativeTolerance && ratio <= 2D || delta <= parRelativeTolerance * xNorm)
+                {
+                    setCost(currentCost);
+                    point = current.getPoint();
+                    return current;
+                }
+                if(FastMath.abs(actRed) <= 2.2204E-016D && preRed <= 2.2204E-016D && ratio <= 2D)
+                    throw new ConvergenceException(LocalizedFormats.TOO_SMALL_COST_RELATIVE_TOLERANCE, new Object[] {
+                        Double.valueOf(costRelativeTolerance)
+                    });
+                if(delta <= 2.2204E-016D * xNorm)
+                    throw new ConvergenceException(LocalizedFormats.TOO_SMALL_PARAMETERS_RELATIVE_TOLERANCE, new Object[] {
+                        Double.valueOf(parRelativeTolerance)
+                    });
+            } while(maxCosine > 2.2204E-016D);
+            break;
+        } while(true);
+        throw new ConvergenceException(LocalizedFormats.TOO_SMALL_ORTHOGONALITY_TOLERANCE, new Object[] {
+            Double.valueOf(orthoTolerance)
+        });
+    }
+
+    private void determineLMParameter(double qy[], double delta, double diag[], double work1[], double work2[], double work3[])
+    {
+        int nC = weightedJacobian[0].length;
+        for(int j = 0; j < rank; j++)
+            lmDir[permutation[j]] = qy[j];
+
+        for(int j = rank; j < nC; j++)
+            lmDir[permutation[j]] = 0.0D;
+
+        for(int k = rank - 1; k >= 0; k--)
+        {
+            int pk = permutation[k];
+            double ypk = lmDir[pk] / diagR[pk];
+            for(int i = 0; i < k; i++)
+                lmDir[permutation[i]] -= ypk * weightedJacobian[i][pk];
+
+            lmDir[pk] = ypk;
+        }
+
+        double dxNorm = 0.0D;
+        for(int j = 0; j < solvedCols; j++)
+        {
+            int pj = permutation[j];
+            double s = diag[pj] * lmDir[pj];
+            work1[pj] = s;
+            dxNorm += s * s;
+        }
+
+        dxNorm = FastMath.sqrt(dxNorm);
+        double fp = dxNorm - delta;
+        if(fp <= 0.10000000000000001D * delta)
+        {
+            lmPar = 0.0D;
+            return;
+        }
+        double parl = 0.0D;
+        double sum2;
+        if(rank == solvedCols)
+        {
+            for(int j = 0; j < solvedCols; j++)
+            {
+                int pj = permutation[j];
+                work1[pj] *= diag[pj] / dxNorm;
+            }
+
+            sum2 = 0.0D;
+            for(int j = 0; j < solvedCols; j++)
+            {
+                int pj = permutation[j];
+                double sum = 0.0D;
+                for(int i = 0; i < j; i++)
+                    sum += weightedJacobian[i][pj] * work1[permutation[i]];
+
+                double s = (work1[pj] - sum) / diagR[pj];
+                work1[pj] = s;
+                sum2 += s * s;
+            }
+
+            parl = fp / (delta * sum2);
+        }
+        sum2 = 0.0D;
+        for(int j = 0; j < solvedCols; j++)
+        {
+            int pj = permutation[j];
+            double sum = 0.0D;
+            for(int i = 0; i <= j; i++)
+                sum += weightedJacobian[i][pj] * qy[i];
+
+            sum /= diag[pj];
+            sum2 += sum * sum;
+        }
+
+        double gNorm = FastMath.sqrt(sum2);
+        double paru = gNorm / delta;
+        if(paru == 0.0D)
+            paru = 2.2251000000000002E-308D / FastMath.min(delta, 0.10000000000000001D);
+        lmPar = FastMath.min(paru, FastMath.max(lmPar, parl));
+        if(lmPar == 0.0D)
+            lmPar = gNorm / dxNorm;
+        for(int countdown = 10; countdown >= 0; countdown--)
+        {
+            if(lmPar == 0.0D)
+                lmPar = FastMath.max(2.2251000000000002E-308D, 0.001D * paru);
+            double sPar = FastMath.sqrt(lmPar);
+            for(int j = 0; j < solvedCols; j++)
+            {
+                int pj = permutation[j];
+                work1[pj] = sPar * diag[pj];
+            }
+
+            determineLMDirection(qy, work1, work2, work3);
+            dxNorm = 0.0D;
+            for(int j = 0; j < solvedCols; j++)
+            {
+                int pj = permutation[j];
+                double s = diag[pj] * lmDir[pj];
+                work3[pj] = s;
+                dxNorm += s * s;
+            }
+
+            dxNorm = FastMath.sqrt(dxNorm);
+            double previousFP = fp;
+            fp = dxNorm - delta;
+            if(FastMath.abs(fp) <= 0.10000000000000001D * delta || parl == 0.0D && fp <= previousFP && previousFP < 0.0D)
+                return;
+            for(int j = 0; j < solvedCols; j++)
+            {
+                int pj = permutation[j];
+                work1[pj] = (work3[pj] * diag[pj]) / dxNorm;
+            }
+
+            for(int j = 0; j < solvedCols; j++)
+            {
+                int pj = permutation[j];
+                work1[pj] /= work2[j];
+                double tmp = work1[pj];
+                for(int i = j + 1; i < solvedCols; i++)
+                    work1[permutation[i]] -= weightedJacobian[i][pj] * tmp;
+
+            }
+
+            sum2 = 0.0D;
+            for(int j = 0; j < solvedCols; j++)
+            {
+                double s = work1[permutation[j]];
+                sum2 += s * s;
+            }
+
+            double correction = fp / (delta * sum2);
+            if(fp > 0.0D)
+                parl = FastMath.max(parl, lmPar);
+            else
+            if(fp < 0.0D)
+                paru = FastMath.min(paru, lmPar);
+            lmPar = FastMath.max(parl, lmPar + correction);
+        }
+
+    }
+
+    private void determineLMDirection(double qy[], double diag[], double lmDiag[], double work[])
+    {
+        for(int j = 0; j < solvedCols; j++)
+        {
+            int pj = permutation[j];
+            for(int i = j + 1; i < solvedCols; i++)
+                weightedJacobian[i][pj] = weightedJacobian[j][permutation[i]];
+
+            lmDir[j] = diagR[pj];
+            work[j] = qy[j];
+        }
+
+        for(int j = 0; j < solvedCols; j++)
+        {
+            int pj = permutation[j];
+            double dpj = diag[pj];
+            if(dpj != 0.0D)
+                Arrays.fill(lmDiag, j + 1, lmDiag.length, 0.0D);
+            lmDiag[j] = dpj;
+            double qtbpj = 0.0D;
+            for(int k = j; k < solvedCols; k++)
+            {
+                int pk = permutation[k];
+                if(lmDiag[k] == 0.0D)
+                    continue;
+                double rkk = weightedJacobian[k][pk];
+                double sin;
+                double cos;
+                if(FastMath.abs(rkk) < FastMath.abs(lmDiag[k]))
+                {
+                    double cotan = rkk / lmDiag[k];
+                    sin = 1.0D / FastMath.sqrt(1.0D + cotan * cotan);
+                    cos = sin * cotan;
+                } else
+                {
+                    double tan = lmDiag[k] / rkk;
+                    cos = 1.0D / FastMath.sqrt(1.0D + tan * tan);
+                    sin = cos * tan;
+                }
+                weightedJacobian[k][pk] = cos * rkk + sin * lmDiag[k];
+                double temp = cos * work[k] + sin * qtbpj;
+                qtbpj = -sin * work[k] + cos * qtbpj;
+                work[k] = temp;
+                for(int i = k + 1; i < solvedCols; i++)
+                {
+                    double rik = weightedJacobian[i][pk];
+                    double temp2 = cos * rik + sin * lmDiag[i];
+                    lmDiag[i] = -sin * rik + cos * lmDiag[i];
+                    weightedJacobian[i][pk] = temp2;
+                }
+
+            }
+
+            lmDiag[j] = weightedJacobian[j][permutation[j]];
+            weightedJacobian[j][permutation[j]] = lmDir[j];
+        }
+
+        int nSing = solvedCols;
+        for(int j = 0; j < solvedCols; j++)
+        {
+            if(lmDiag[j] == 0.0D && nSing == solvedCols)
+                nSing = j;
+            if(nSing < solvedCols)
+                work[j] = 0.0D;
+        }
+
+        if(nSing > 0)
+        {
+            for(int j = nSing - 1; j >= 0; j--)
+            {
+                int pj = permutation[j];
+                double sum = 0.0D;
+                for(int i = j + 1; i < nSing; i++)
+                    sum += weightedJacobian[i][pj] * work[i];
+
+                work[j] = (work[j] - sum) / lmDiag[j];
+            }
+
+        }
+        for(int j = 0; j < lmDir.length; j++)
+            lmDir[permutation[j]] = work[j];
+
+    }
+
+    private void qrDecomposition(RealMatrix jacobian)
+        throws ConvergenceException
+    {
+        weightedJacobian = jacobian.scalarMultiply(-1D).getData();
+        int nR = weightedJacobian.length;
+        int nC = weightedJacobian[0].length;
+        for(int k = 0; k < nC; k++)
+        {
+            permutation[k] = k;
+            double norm2 = 0.0D;
+            for(int i = 0; i < nR; i++)
+            {
+                double akk = weightedJacobian[i][k];
+                norm2 += akk * akk;
+            }
+
+            jacNorm[k] = FastMath.sqrt(norm2);
+        }
+
+        for(int k = 0; k < nC; k++)
+        {
+            int nextColumn = -1;
+            double ak2 = (-1.0D / 0.0D);
+            for(int i = k; i < nC; i++)
+            {
+                double norm2 = 0.0D;
+                for(int j = k; j < nR; j++)
+                {
+                    double aki = weightedJacobian[j][permutation[i]];
+                    norm2 += aki * aki;
+                }
+
+                if(Double.isInfinite(norm2) || Double.isNaN(norm2))
+                    throw new ConvergenceException(LocalizedFormats.UNABLE_TO_PERFORM_QR_DECOMPOSITION_ON_JACOBIAN, new Object[] {
+                        Integer.valueOf(nR), Integer.valueOf(nC)
+                    });
+                if(norm2 > ak2)
+                {
+                    nextColumn = i;
+                    ak2 = norm2;
+                }
+            }
+
+            if(ak2 <= qrRankingThreshold)
+            {
+                rank = k;
+                return;
+            }
+            int pk = permutation[nextColumn];
+            permutation[nextColumn] = permutation[k];
+            permutation[k] = pk;
+            double akk = weightedJacobian[k][pk];
+            double alpha = akk <= 0.0D ? FastMath.sqrt(ak2) : -FastMath.sqrt(ak2);
+            double betak = 1.0D / (ak2 - akk * alpha);
+            beta[pk] = betak;
+            diagR[pk] = alpha;
+            weightedJacobian[k][pk] -= alpha;
+            for(int dk = nC - 1 - k; dk > 0; dk--)
+            {
+                double gamma = 0.0D;
+                for(int j = k; j < nR; j++)
+                    gamma += weightedJacobian[j][pk] * weightedJacobian[j][permutation[k + dk]];
+
+                gamma *= betak;
+                for(int j = k; j < nR; j++)
+                    weightedJacobian[j][permutation[k + dk]] -= gamma * weightedJacobian[j][pk];
+
+            }
+
+        }
+
+        rank = solvedCols;
+    }
+
+    private void qTy(double y[])
+    {
+        int nR = weightedJacobian.length;
+        int nC = weightedJacobian[0].length;
+        for(int k = 0; k < nC; k++)
+        {
+            int pk = permutation[k];
+            double gamma = 0.0D;
+            for(int i = k; i < nR; i++)
+                gamma += weightedJacobian[i][pk] * y[i];
+
+            gamma *= beta[pk];
+            for(int i = k; i < nR; i++)
+                y[i] -= gamma * weightedJacobian[i][pk];
+
+        }
+
+    }
+
+    private int solvedCols;
+    private double diagR[];
+    private double jacNorm[];
+    private double beta[];
+    private int permutation[];
+    private int rank;
+    private double lmPar;
+    private double lmDir[];
+    private final double initialStepBoundFactor;
+    private final double costRelativeTolerance;
+    private final double parRelativeTolerance;
+    private final double orthoTolerance;
+    private final double qrRankingThreshold;
+    private double weightedResidual[];
+    private double weightedJacobian[][];
+}

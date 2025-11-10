@@ -1,0 +1,544 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   GraggBulirschStoerIntegrator.java
+
+package org.apache.commons.math3.ode.nonstiff;
+
+import org.apache.commons.math3.analysis.solvers.UnivariateSolver;
+import org.apache.commons.math3.exception.*;
+import org.apache.commons.math3.ode.ExpandableStatefulODE;
+import org.apache.commons.math3.ode.events.EventHandler;
+import org.apache.commons.math3.ode.sampling.AbstractStepInterpolator;
+import org.apache.commons.math3.ode.sampling.StepHandler;
+import org.apache.commons.math3.util.FastMath;
+
+// Referenced classes of package org.apache.commons.math3.ode.nonstiff:
+//            AdaptiveStepsizeIntegrator, GraggBulirschStoerStepInterpolator
+
+public class GraggBulirschStoerIntegrator extends AdaptiveStepsizeIntegrator
+{
+
+    public GraggBulirschStoerIntegrator(double minStep, double maxStep, double scalAbsoluteTolerance, double scalRelativeTolerance)
+    {
+        super("Gragg-Bulirsch-Stoer", minStep, maxStep, scalAbsoluteTolerance, scalRelativeTolerance);
+        setStabilityCheck(true, -1, -1, -1D);
+        setControlFactors(-1D, -1D, -1D, -1D);
+        setOrderControl(-1, -1D, -1D);
+        setInterpolationControl(true, -1);
+    }
+
+    public GraggBulirschStoerIntegrator(double minStep, double maxStep, double vecAbsoluteTolerance[], double vecRelativeTolerance[])
+    {
+        super("Gragg-Bulirsch-Stoer", minStep, maxStep, vecAbsoluteTolerance, vecRelativeTolerance);
+        setStabilityCheck(true, -1, -1, -1D);
+        setControlFactors(-1D, -1D, -1D, -1D);
+        setOrderControl(-1, -1D, -1D);
+        setInterpolationControl(true, -1);
+    }
+
+    public void setStabilityCheck(boolean performStabilityCheck, int maxNumIter, int maxNumChecks, double stepsizeReductionFactor)
+    {
+        performTest = performStabilityCheck;
+        maxIter = maxNumIter > 0 ? maxNumIter : 2;
+        maxChecks = maxNumChecks > 0 ? maxNumChecks : 1;
+        if(stepsizeReductionFactor < 0.0001D || stepsizeReductionFactor > 0.99990000000000001D)
+            stabilityReduction = 0.5D;
+        else
+            stabilityReduction = stepsizeReductionFactor;
+    }
+
+    public void setControlFactors(double control1, double control2, double control3, double control4)
+    {
+        if(control1 < 0.0001D || control1 > 0.99990000000000001D)
+            stepControl1 = 0.65000000000000002D;
+        else
+            stepControl1 = control1;
+        if(control2 < 0.0001D || control2 > 0.99990000000000001D)
+            stepControl2 = 0.93999999999999995D;
+        else
+            stepControl2 = control2;
+        if(control3 < 0.0001D || control3 > 0.99990000000000001D)
+            stepControl3 = 0.02D;
+        else
+            stepControl3 = control3;
+        if(control4 < 1.0001D || control4 > 999.89999999999998D)
+            stepControl4 = 4D;
+        else
+            stepControl4 = control4;
+    }
+
+    public void setOrderControl(int maximalOrder, double control1, double control2)
+    {
+        if(maximalOrder <= 6 || maximalOrder % 2 != 0)
+            maxOrder = 18;
+        if(control1 < 0.0001D || control1 > 0.99990000000000001D)
+            orderControl1 = 0.80000000000000004D;
+        else
+            orderControl1 = control1;
+        if(control2 < 0.0001D || control2 > 0.99990000000000001D)
+            orderControl2 = 0.90000000000000002D;
+        else
+            orderControl2 = control2;
+        initializeArrays();
+    }
+
+    public void addStepHandler(StepHandler handler)
+    {
+        super.addStepHandler(handler);
+        initializeArrays();
+    }
+
+    public void addEventHandler(EventHandler function, double maxCheckInterval, double convergence, int maxIterationCount, UnivariateSolver solver)
+    {
+        super.addEventHandler(function, maxCheckInterval, convergence, maxIterationCount, solver);
+        initializeArrays();
+    }
+
+    private void initializeArrays()
+    {
+        int size = maxOrder / 2;
+        if(sequence == null || sequence.length != size)
+        {
+            sequence = new int[size];
+            costPerStep = new int[size];
+            coeff = new double[size][];
+            costPerTimeUnit = new double[size];
+            optimalStep = new double[size];
+        }
+        for(int k = 0; k < size; k++)
+            sequence[k] = 4 * k + 2;
+
+        costPerStep[0] = sequence[0] + 1;
+        for(int k = 1; k < size; k++)
+            costPerStep[k] = costPerStep[k - 1] + sequence[k];
+
+        for(int k = 0; k < size; k++)
+        {
+            coeff[k] = k <= 0 ? null : new double[k];
+            for(int l = 0; l < k; l++)
+            {
+                double ratio = (double)sequence[k] / (double)sequence[k - l - 1];
+                coeff[k][l] = 1.0D / (ratio * ratio - 1.0D);
+            }
+
+        }
+
+    }
+
+    public void setInterpolationControl(boolean useInterpolationErrorForControl, int mudifControlParameter)
+    {
+        useInterpolationError = useInterpolationErrorForControl;
+        if(mudifControlParameter <= 0 || mudifControlParameter >= 7)
+            mudif = 4;
+        else
+            mudif = mudifControlParameter;
+    }
+
+    private void rescale(double y1[], double y2[], double scale[])
+    {
+        if(vecAbsoluteTolerance == null)
+        {
+            for(int i = 0; i < scale.length; i++)
+            {
+                double yi = FastMath.max(FastMath.abs(y1[i]), FastMath.abs(y2[i]));
+                scale[i] = scalAbsoluteTolerance + scalRelativeTolerance * yi;
+            }
+
+        } else
+        {
+            for(int i = 0; i < scale.length; i++)
+            {
+                double yi = FastMath.max(FastMath.abs(y1[i]), FastMath.abs(y2[i]));
+                scale[i] = vecAbsoluteTolerance[i] + vecRelativeTolerance[i] * yi;
+            }
+
+        }
+    }
+
+    private boolean tryStep(double t0, double y0[], double step, int k, double scale[], 
+            double f[][], double yMiddle[], double yEnd[], double yTmp[])
+        throws MaxCountExceededException, DimensionMismatchException
+    {
+        int n = sequence[k];
+        double subStep = step / (double)n;
+        double subStep2 = 2D * subStep;
+        double t = t0 + subStep;
+        for(int i = 0; i < y0.length; i++)
+        {
+            yTmp[i] = y0[i];
+            yEnd[i] = y0[i] + subStep * f[0][i];
+        }
+
+        computeDerivatives(t, yEnd, f[1]);
+        for(int j = 1; j < n; j++)
+        {
+            if(2 * j == n)
+                System.arraycopy(yEnd, 0, yMiddle, 0, y0.length);
+            t += subStep;
+            for(int i = 0; i < y0.length; i++)
+            {
+                double middle = yEnd[i];
+                yEnd[i] = yTmp[i] + subStep2 * f[j][i];
+                yTmp[i] = middle;
+            }
+
+            computeDerivatives(t, yEnd, f[j + 1]);
+            if(!performTest || j > maxChecks || k >= maxIter)
+                continue;
+            double initialNorm = 0.0D;
+            for(int l = 0; l < scale.length; l++)
+            {
+                double ratio = f[0][l] / scale[l];
+                initialNorm += ratio * ratio;
+            }
+
+            double deltaNorm = 0.0D;
+            for(int l = 0; l < scale.length; l++)
+            {
+                double ratio = (f[j + 1][l] - f[0][l]) / scale[l];
+                deltaNorm += ratio * ratio;
+            }
+
+            if(deltaNorm > 4D * FastMath.max(1.0000000000000001E-015D, initialNorm))
+                return false;
+        }
+
+        for(int i = 0; i < y0.length; i++)
+            yEnd[i] = 0.5D * (yTmp[i] + yEnd[i] + subStep * f[n][i]);
+
+        return true;
+    }
+
+    private void extrapolate(int offset, int k, double diag[][], double last[])
+    {
+        for(int j = 1; j < k; j++)
+        {
+            for(int i = 0; i < last.length; i++)
+                diag[k - j - 1][i] = diag[k - j][i] + coeff[k + offset][j - 1] * (diag[k - j][i] - diag[k - j - 1][i]);
+
+        }
+
+        for(int i = 0; i < last.length; i++)
+            last[i] = diag[0][i] + coeff[k + offset][k - 1] * (diag[0][i] - last[i]);
+
+    }
+
+    public void integrate(ExpandableStatefulODE equations, double t)
+        throws NumberIsTooSmallException, DimensionMismatchException, MaxCountExceededException, NoBracketingException
+    {
+        sanityChecks(equations, t);
+        setEquations(equations);
+        boolean forward = t > equations.getTime();
+        double y0[] = equations.getCompleteState();
+        double y[] = (double[])y0.clone();
+        double yDot0[] = new double[y.length];
+        double y1[] = new double[y.length];
+        double yTmp[] = new double[y.length];
+        double yTmpDot[] = new double[y.length];
+        double diagonal[][] = new double[sequence.length - 1][];
+        double y1Diag[][] = new double[sequence.length - 1][];
+        for(int k = 0; k < sequence.length - 1; k++)
+        {
+            diagonal[k] = new double[y.length];
+            y1Diag[k] = new double[y.length];
+        }
+
+        double fk[][][] = new double[sequence.length][][];
+        for(int k = 0; k < sequence.length; k++)
+        {
+            fk[k] = new double[sequence[k] + 1][];
+            fk[k][0] = yDot0;
+            for(int l = 0; l < sequence[k]; l++)
+                fk[k][l + 1] = new double[y0.length];
+
+        }
+
+        if(y != y0)
+            System.arraycopy(y0, 0, y, 0, y0.length);
+        double yDot1[] = new double[y0.length];
+        double yMidDots[][] = new double[1 + 2 * sequence.length][y0.length];
+        double scale[] = new double[mainSetDimension];
+        rescale(y, y, scale);
+        double tol = vecRelativeTolerance != null ? vecRelativeTolerance[0] : scalRelativeTolerance;
+        double log10R = FastMath.log10(FastMath.max(1E-010D, tol));
+        int targetIter = FastMath.max(1, FastMath.min(sequence.length - 2, (int)FastMath.floor(0.5D - 0.59999999999999998D * log10R)));
+        AbstractStepInterpolator interpolator = new GraggBulirschStoerStepInterpolator(y, yDot0, y1, yDot1, yMidDots, forward, equations.getPrimaryMapper(), equations.getSecondaryMappers());
+        interpolator.storeTime(equations.getTime());
+        stepStart = equations.getTime();
+        double hNew = 0.0D;
+        double maxError = 1.7976931348623157E+308D;
+        boolean previousRejected = false;
+        boolean firstTime = true;
+        boolean newStep = true;
+        boolean firstStepAlreadyComputed = false;
+        initIntegration(equations.getTime(), y0, t);
+        costPerTimeUnit[0] = 0.0D;
+        isLastStep = false;
+        do
+        {
+            boolean reject = false;
+            if(newStep)
+            {
+                interpolator.shift();
+                if(!firstStepAlreadyComputed)
+                    computeDerivatives(stepStart, y, yDot0);
+                if(firstTime)
+                    hNew = initializeStep(forward, 2 * targetIter + 1, scale, stepStart, y, yDot0, yTmp, yTmpDot);
+                newStep = false;
+            }
+            stepSize = hNew;
+            if(forward && stepStart + stepSize > t || !forward && stepStart + stepSize < t)
+                stepSize = t - stepStart;
+            double nextT = stepStart + stepSize;
+            isLastStep = forward ? nextT >= t : nextT <= t;
+            int k = -1;
+            boolean loop = true;
+            do
+            {
+                if(!loop)
+                    break;
+                k++;
+                if(!tryStep(stepStart, y, stepSize, k, scale, fk[k], k != 0 ? diagonal[k - 1] : yMidDots[0], k != 0 ? y1Diag[k - 1] : y1, yTmp))
+                {
+                    hNew = FastMath.abs(filterStep(stepSize * stabilityReduction, forward, false));
+                    reject = true;
+                    loop = false;
+                } else
+                if(k > 0)
+                {
+                    extrapolate(0, k, y1Diag, y1);
+                    rescale(y, y1, scale);
+                    double error = 0.0D;
+                    for(int j = 0; j < mainSetDimension; j++)
+                    {
+                        double e = FastMath.abs(y1[j] - y1Diag[0][j]) / scale[j];
+                        error += e * e;
+                    }
+
+                    error = FastMath.sqrt(error / (double)mainSetDimension);
+                    if(error > 1000000000000000D || k > 1 && error > maxError)
+                    {
+                        hNew = FastMath.abs(filterStep(stepSize * stabilityReduction, forward, false));
+                        reject = true;
+                        loop = false;
+                    } else
+                    {
+                        maxError = FastMath.max(4D * error, 1.0D);
+                        double exp = 1.0D / (double)(2 * k + 1);
+                        double fac = stepControl2 / FastMath.pow(error / stepControl1, exp);
+                        double pow = FastMath.pow(stepControl3, exp);
+                        fac = FastMath.max(pow / stepControl4, FastMath.min(1.0D / pow, fac));
+                        optimalStep[k] = FastMath.abs(filterStep(stepSize * fac, forward, true));
+                        costPerTimeUnit[k] = (double)costPerStep[k] / optimalStep[k];
+                        switch(k - targetIter)
+                        {
+                        case -1: 
+                        {
+                            if(targetIter <= 1 || previousRejected)
+                                break;
+                            if(error <= 1.0D)
+                            {
+                                loop = false;
+                                break;
+                            }
+                            double ratio = ((double)sequence[targetIter] * (double)sequence[targetIter + 1]) / (double)(sequence[0] * sequence[0]);
+                            if(error > ratio * ratio)
+                            {
+                                reject = true;
+                                loop = false;
+                                targetIter = k;
+                                if(targetIter > 1 && costPerTimeUnit[targetIter - 1] < orderControl1 * costPerTimeUnit[targetIter])
+                                    targetIter--;
+                                hNew = optimalStep[targetIter];
+                            }
+                            break;
+                        }
+
+                        case 0: // '\0'
+                        {
+                            if(error <= 1.0D)
+                            {
+                                loop = false;
+                                break;
+                            }
+                            double ratio = (double)sequence[k + 1] / (double)sequence[0];
+                            if(error > ratio * ratio)
+                            {
+                                reject = true;
+                                loop = false;
+                                if(targetIter > 1 && costPerTimeUnit[targetIter - 1] < orderControl1 * costPerTimeUnit[targetIter])
+                                    targetIter--;
+                                hNew = optimalStep[targetIter];
+                            }
+                            break;
+                        }
+
+                        case 1: // '\001'
+                        {
+                            if(error > 1.0D)
+                            {
+                                reject = true;
+                                if(targetIter > 1 && costPerTimeUnit[targetIter - 1] < orderControl1 * costPerTimeUnit[targetIter])
+                                    targetIter--;
+                                hNew = optimalStep[targetIter];
+                            }
+                            loop = false;
+                            break;
+                        }
+
+                        default:
+                        {
+                            if((firstTime || isLastStep) && error <= 1.0D)
+                                loop = false;
+                            break;
+                        }
+                        }
+                    }
+                }
+            } while(true);
+            if(!reject)
+                computeDerivatives(stepStart + stepSize, y1, yDot1);
+            double hInt = getMaxStep();
+            if(!reject)
+            {
+                for(int j = 1; j <= k; j++)
+                    extrapolate(0, j, diagonal, yMidDots[0]);
+
+                int mu = (2 * k - mudif) + 3;
+                for(int l = 0; l < mu; l++)
+                {
+                    int l2 = l / 2;
+                    double factor = FastMath.pow(0.5D * (double)sequence[l2], l);
+                    int middleIndex = fk[l2].length / 2;
+                    for(int i = 0; i < y0.length; i++)
+                        yMidDots[l + 1][i] = factor * fk[l2][middleIndex + l][i];
+
+                    for(int j = 1; j <= k - l2; j++)
+                    {
+                        factor = FastMath.pow(0.5D * (double)sequence[j + l2], l);
+                        middleIndex = fk[l2 + j].length / 2;
+                        for(int i = 0; i < y0.length; i++)
+                            diagonal[j - 1][i] = factor * fk[l2 + j][middleIndex + l][i];
+
+                        extrapolate(l2, j, diagonal, yMidDots[l + 1]);
+                    }
+
+                    for(int i = 0; i < y0.length; i++)
+                        yMidDots[l + 1][i] *= stepSize;
+
+                    for(int j = (l + 1) / 2; j <= k; j++)
+                    {
+                        for(int m = fk[j].length - 1; m >= 2 * (l + 1); m--)
+                        {
+                            for(int i = 0; i < y0.length; i++)
+                                fk[j][m][i] -= fk[j][m - 2][i];
+
+                        }
+
+                    }
+
+                }
+
+                if(mu >= 0)
+                {
+                    GraggBulirschStoerStepInterpolator gbsInterpolator = (GraggBulirschStoerStepInterpolator)interpolator;
+                    gbsInterpolator.computeCoefficients(mu, stepSize);
+                    if(useInterpolationError)
+                    {
+                        double interpError = gbsInterpolator.estimateError(scale);
+                        hInt = FastMath.abs(stepSize / FastMath.max(FastMath.pow(interpError, 1.0D / (double)(mu + 4)), 0.01D));
+                        if(interpError > 10D)
+                        {
+                            hNew = hInt;
+                            reject = true;
+                        }
+                    }
+                }
+            }
+            if(!reject)
+            {
+                interpolator.storeTime(stepStart + stepSize);
+                stepStart = acceptStep(interpolator, y1, yDot1, t);
+                interpolator.storeTime(stepStart);
+                System.arraycopy(y1, 0, y, 0, y0.length);
+                System.arraycopy(yDot1, 0, yDot0, 0, y0.length);
+                firstStepAlreadyComputed = true;
+                int optimalIter;
+                if(k == 1)
+                {
+                    optimalIter = 2;
+                    if(previousRejected)
+                        optimalIter = 1;
+                } else
+                if(k <= targetIter)
+                {
+                    optimalIter = k;
+                    if(costPerTimeUnit[k - 1] < orderControl1 * costPerTimeUnit[k])
+                        optimalIter = k - 1;
+                    else
+                    if(costPerTimeUnit[k] < orderControl2 * costPerTimeUnit[k - 1])
+                        optimalIter = FastMath.min(k + 1, sequence.length - 2);
+                } else
+                {
+                    optimalIter = k - 1;
+                    if(k > 2 && costPerTimeUnit[k - 2] < orderControl1 * costPerTimeUnit[k - 1])
+                        optimalIter = k - 2;
+                    if(costPerTimeUnit[k] < orderControl2 * costPerTimeUnit[optimalIter])
+                        optimalIter = FastMath.min(k, sequence.length - 2);
+                }
+                if(previousRejected)
+                {
+                    targetIter = FastMath.min(optimalIter, k);
+                    hNew = FastMath.min(FastMath.abs(stepSize), optimalStep[targetIter]);
+                } else
+                {
+                    if(optimalIter <= k)
+                        hNew = optimalStep[optimalIter];
+                    else
+                    if(k < targetIter && costPerTimeUnit[k] < orderControl2 * costPerTimeUnit[k - 1])
+                        hNew = filterStep((optimalStep[k] * (double)costPerStep[optimalIter + 1]) / (double)costPerStep[k], forward, false);
+                    else
+                        hNew = filterStep((optimalStep[k] * (double)costPerStep[optimalIter]) / (double)costPerStep[k], forward, false);
+                    targetIter = optimalIter;
+                }
+                newStep = true;
+            }
+            hNew = FastMath.min(hNew, hInt);
+            if(!forward)
+                hNew = -hNew;
+            firstTime = false;
+            if(reject)
+            {
+                isLastStep = false;
+                previousRejected = true;
+            } else
+            {
+                previousRejected = false;
+            }
+        } while(!isLastStep);
+        equations.setTime(stepStart);
+        equations.setCompleteState(y);
+        resetInternalState();
+    }
+
+    private static final String METHOD_NAME = "Gragg-Bulirsch-Stoer";
+    private int maxOrder;
+    private int sequence[];
+    private int costPerStep[];
+    private double costPerTimeUnit[];
+    private double optimalStep[];
+    private double coeff[][];
+    private boolean performTest;
+    private int maxChecks;
+    private int maxIter;
+    private double stabilityReduction;
+    private double stepControl1;
+    private double stepControl2;
+    private double stepControl3;
+    private double stepControl4;
+    private double orderControl1;
+    private double orderControl2;
+    private boolean useInterpolationError;
+    private int mudif;
+}

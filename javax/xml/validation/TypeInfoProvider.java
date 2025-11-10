@@ -1,0 +1,23 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+
+package javax.xml.validation;
+
+import org.w3c.dom.TypeInfo;
+
+public abstract class TypeInfoProvider
+{
+
+    protected TypeInfoProvider()
+    {
+    }
+
+    public abstract TypeInfo getElementTypeInfo();
+
+    public abstract TypeInfo getAttributeTypeInfo(int i);
+
+    public abstract boolean isIdAttribute(int i);
+
+    public abstract boolean isSpecified(int i);
+}

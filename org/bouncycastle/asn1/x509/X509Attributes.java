@@ -1,0 +1,18 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+
+package org.bouncycastle.asn1.x509;
+
+import org.bouncycastle.asn1.DERObjectIdentifier;
+
+public class X509Attributes
+{
+
+    public X509Attributes()
+    {
+    }
+
+    public static final DERObjectIdentifier RoleSyntax = new DERObjectIdentifier("2.5.4.72");
+
+}

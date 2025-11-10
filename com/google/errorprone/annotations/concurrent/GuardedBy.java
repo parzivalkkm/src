@@ -1,0 +1,15 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   GuardedBy.java
+
+package com.google.errorprone.annotations.concurrent;
+
+import java.lang.annotation.Annotation;
+
+public interface GuardedBy
+    extends Annotation
+{
+
+    public abstract String value();
+}

@@ -1,0 +1,17 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   JsonAdapter.java
+
+package com.google.gson.annotations;
+
+import java.lang.annotation.Annotation;
+
+public interface JsonAdapter
+    extends Annotation
+{
+
+    public abstract Class value();
+
+    public abstract boolean nullSafe();
+}

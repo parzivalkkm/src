@@ -1,0 +1,263 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   TLongCharHash.java
+
+package gnu.trove.impl.hash;
+
+import gnu.trove.impl.HashFunctions;
+import gnu.trove.procedure.TLongProcedure;
+import java.io.*;
+
+// Referenced classes of package gnu.trove.impl.hash:
+//            TPrimitiveHash
+
+public abstract class TLongCharHash extends TPrimitiveHash
+{
+
+    public TLongCharHash()
+    {
+        no_entry_key = 0L;
+        no_entry_value = '\0';
+    }
+
+    public TLongCharHash(int initialCapacity)
+    {
+        super(initialCapacity);
+        no_entry_key = 0L;
+        no_entry_value = '\0';
+    }
+
+    public TLongCharHash(int initialCapacity, float loadFactor)
+    {
+        super(initialCapacity, loadFactor);
+        no_entry_key = 0L;
+        no_entry_value = '\0';
+    }
+
+    public TLongCharHash(int initialCapacity, float loadFactor, long no_entry_key, char no_entry_value)
+    {
+        super(initialCapacity, loadFactor);
+        this.no_entry_key = no_entry_key;
+        this.no_entry_value = no_entry_value;
+    }
+
+    public long getNoEntryKey()
+    {
+        return no_entry_key;
+    }
+
+    public char getNoEntryValue()
+    {
+        return no_entry_value;
+    }
+
+    protected int setUp(int initialCapacity)
+    {
+        int capacity = super.setUp(initialCapacity);
+        _set = new long[capacity];
+        return capacity;
+    }
+
+    public boolean contains(long val)
+    {
+        return index(val) >= 0;
+    }
+
+    public boolean forEach(TLongProcedure procedure)
+    {
+        byte states[] = _states;
+        long set[] = _set;
+        for(int i = set.length; i-- > 0;)
+            if(states[i] == 1 && !procedure.execute(set[i]))
+                return false;
+
+        return true;
+    }
+
+    protected void removeAt(int index)
+    {
+        _set[index] = no_entry_key;
+        super.removeAt(index);
+    }
+
+    protected int index(long key)
+    {
+        byte states[] = _states;
+        long set[] = _set;
+        int length = states.length;
+        int hash = HashFunctions.hash(key) & 0x7fffffff;
+        int index = hash % length;
+        byte state = states[index];
+        if(state == 0)
+            return -1;
+        if(state == 1 && set[index] == key)
+            return index;
+        else
+            return indexRehashed(key, index, hash, state);
+    }
+
+    int indexRehashed(long key, int index, int hash, byte state)
+    {
+        int length = _set.length;
+        int probe = 1 + hash % (length - 2);
+        int loopIndex = index;
+        do
+        {
+            index -= probe;
+            if(index < 0)
+                index += length;
+            state = _states[index];
+            if(state == 0)
+                return -1;
+            if(key == _set[index] && state != 2)
+                return index;
+        } while(index != loopIndex);
+        return -1;
+    }
+
+    protected int insertKey(long val)
+    {
+        int hash = HashFunctions.hash(val) & 0x7fffffff;
+        int index = hash % _states.length;
+        byte state = _states[index];
+        consumeFreeSlot = false;
+        if(state == 0)
+        {
+            consumeFreeSlot = true;
+            insertKeyAt(index, val);
+            return index;
+        }
+        if(state == 1 && _set[index] == val)
+            return -index - 1;
+        else
+            return insertKeyRehash(val, index, hash, state);
+    }
+
+    int insertKeyRehash(long val, int index, int hash, byte state)
+    {
+        int length = _set.length;
+        int probe = 1 + hash % (length - 2);
+        int loopIndex = index;
+        int firstRemoved = -1;
+        do
+        {
+            if(state == 2 && firstRemoved == -1)
+                firstRemoved = index;
+            index -= probe;
+            if(index < 0)
+                index += length;
+            state = _states[index];
+            if(state == 0)
+                if(firstRemoved != -1)
+                {
+                    insertKeyAt(firstRemoved, val);
+                    return firstRemoved;
+                } else
+                {
+                    consumeFreeSlot = true;
+                    insertKeyAt(index, val);
+                    return index;
+                }
+            if(state == 1 && _set[index] == val)
+                return -index - 1;
+        } while(index != loopIndex);
+        if(firstRemoved != -1)
+        {
+            insertKeyAt(firstRemoved, val);
+            return firstRemoved;
+        } else
+        {
+            throw new IllegalStateException("No free or removed slots available. Key set full?!!");
+        }
+    }
+
+    void insertKeyAt(int index, long val)
+    {
+        _set[index] = val;
+        _states[index] = 1;
+    }
+
+    protected int XinsertKey(long key)
+    {
+        byte states[] = _states;
+        long set[] = _set;
+        int length = states.length;
+        int hash = HashFunctions.hash(key) & 0x7fffffff;
+        int index = hash % length;
+        byte state = states[index];
+        consumeFreeSlot = false;
+        if(state == 0)
+        {
+            consumeFreeSlot = true;
+            set[index] = key;
+            states[index] = 1;
+            return index;
+        }
+        if(state == 1 && set[index] == key)
+            return -index - 1;
+        int probe = 1 + hash % (length - 2);
+        if(state != 2)
+            do
+            {
+                index -= probe;
+                if(index < 0)
+                    index += length;
+                state = states[index];
+            } while(state == 1 && set[index] != key);
+        if(state == 2)
+        {
+            int firstRemoved = index;
+            for(; state != 0 && (state == 2 || set[index] != key); state = states[index])
+            {
+                index -= probe;
+                if(index < 0)
+                    index += length;
+            }
+
+            if(state == 1)
+            {
+                return -index - 1;
+            } else
+            {
+                set[index] = key;
+                states[index] = 1;
+                return firstRemoved;
+            }
+        }
+        if(state == 1)
+        {
+            return -index - 1;
+        } else
+        {
+            consumeFreeSlot = true;
+            set[index] = key;
+            states[index] = 1;
+            return index;
+        }
+    }
+
+    public void writeExternal(ObjectOutput out)
+        throws IOException
+    {
+        out.writeByte(0);
+        super.writeExternal(out);
+        out.writeLong(no_entry_key);
+        out.writeChar(no_entry_value);
+    }
+
+    public void readExternal(ObjectInput in)
+        throws IOException, ClassNotFoundException
+    {
+        in.readByte();
+        super.readExternal(in);
+        no_entry_key = in.readLong();
+        no_entry_value = in.readChar();
+    }
+
+    static final long serialVersionUID = 1L;
+    public transient long _set[];
+    protected long no_entry_key;
+    protected char no_entry_value;
+    protected boolean consumeFreeSlot;
+}

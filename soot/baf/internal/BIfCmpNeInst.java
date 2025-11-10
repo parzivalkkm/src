@@ -1,0 +1,58 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   BIfCmpNeInst.java
+
+package soot.baf.internal;
+
+import soot.*;
+import soot.baf.*;
+import soot.util.Switch;
+
+// Referenced classes of package soot.baf.internal:
+//            AbstractOpTypeBranchInst
+
+public class BIfCmpNeInst extends AbstractOpTypeBranchInst
+    implements IfCmpNeInst
+{
+
+    public BIfCmpNeInst(Type opType, Unit target)
+    {
+        super(opType, Baf.v().newInstBox(target));
+    }
+
+    public Object clone()
+    {
+        return new BIfCmpNeInst(getOpType(), getTarget());
+    }
+
+    public int getInCount()
+    {
+        return 2;
+    }
+
+    public int getInMachineCount()
+    {
+        return 2 * AbstractJasminClass.sizeOfType(getOpType());
+    }
+
+    public int getOutCount()
+    {
+        return 0;
+    }
+
+    public int getOutMachineCount()
+    {
+        return 0;
+    }
+
+    public String getName()
+    {
+        return "ifcmpne";
+    }
+
+    public void apply(Switch sw)
+    {
+        ((InstSwitch)sw).caseIfCmpNeInst(this);
+    }
+}

@@ -1,0 +1,42 @@
+// Decompiled by Jad v1.5.8g. Copyright 2001 Pavel Kouznetsov.
+// Jad home page: http://www.kpdus.com/jad.html
+// Decompiler options: packimports(3) 
+// Source File Name:   TNop.java
+
+package soot.jimple.parser.node;
+
+import soot.jimple.parser.analysis.Analysis;
+
+// Referenced classes of package soot.jimple.parser.node:
+//            Token, Switch
+
+public final class TNop extends Token
+{
+
+    public TNop()
+    {
+        super.setText("nop");
+    }
+
+    public TNop(int line, int pos)
+    {
+        super.setText("nop");
+        setLine(line);
+        setPos(pos);
+    }
+
+    public Object clone()
+    {
+        return new TNop(getLine(), getPos());
+    }
+
+    public void apply(Switch sw)
+    {
+        ((Analysis)sw).caseTNop(this);
+    }
+
+    public void setText(String text)
+    {
+        throw new RuntimeException("Cannot change TNop text.");
+    }
+}
